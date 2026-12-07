@@ -73,16 +73,25 @@ exports.shelf = (books, q, counts) =>
     }`,
   );
 
-exports.book = (b, current, members, q) => {
+exports.book = (b, current, members, q, fee) => {
   const messages = {
     borrowed: ["Borrowed. It's due back in 14 days.", "ok"],
     returned: ["Returned. It's back on the shelf.", "ok"],
     added: ["Added to the shelf.", "ok"],
     out: ["This book is already out. It can be borrowed once it's back.", "bad"],
     member: ["Choose who is borrowing it.", "bad"],
+    payment: ["Mobile Money didn't answer. Nothing was charged; try again.", "bad"],
+    taken: ["Paid, but someone borrowed it first. Refund the member at the desk.", "bad"],
+  };
+  const declined = {
+    APPROVAL_REJECTED: "The member cancelled the payment.",
+    NOT_ENOUGH_FUNDS: "The member's balance is too low.",
+    EXPIRED: "The member didn't answer in time.",
+    PAYMENT_NOT_APPROVED: "Wrong PIN, three times.",
   };
   const key = q.borrowed ? "borrowed" : q.returned ? "returned" : q.added ? "added" : q.error;
-  const [text, tone] = messages[key] || [];
+  let [text, tone] = messages[key] || [];
+  if (q.declined !== undefined) [text, tone] = [`Not borrowed. ${declined[q.declined] || "The payment failed."}`, "bad"];
   return page(
     b.title,
     "/",
@@ -106,8 +115,9 @@ exports.book = (b, current, members, q) => {
                     ${members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}
                   </select>
                 </label>
-                <button class="button">Borrow</button>
-              </form>`
+                <button class="button">Borrow, ${fee} RWF</button>
+              </form>
+              <p class="fee"><span class="momo" aria-hidden="true"></span>The member pays ${fee} RWF with Mobile Money on their phone.</p>`
         }
       </div>
     </article>`,
@@ -135,13 +145,13 @@ exports.members = (members, q) =>
     "/members",
     `<section class="intro"><div><h1>Members</h1><p class="lede">${members.length} people can borrow.</p></div></section>
     ${q.added ? note("Member added.") : ""}
-    ${q.error === "taken" ? note("Someone already uses that email.", "bad") : q.error ? note("A member needs a name and an email.", "bad") : ""}
+    ${q.error === "taken" ? note("Someone already uses that email.", "bad") : q.error ? note("A member needs a name, an email and a phone number.", "bad") : ""}
     <div class="split">
       <ul class="people">${members
         .map(
           (m) => `<li>
             <span class="face" aria-hidden="true">${initials(m.name)}</span>
-            <span class="who"><strong>${esc(m.name)}</strong><small>${esc(m.email)}</small></span>
+            <span class="who"><strong>${esc(m.name)}</strong><small>${esc(m.email)} · ${esc(m.phone)}</small></span>
             <span class="holding">${m.holding ? `${m.holding} borrowed` : "—"}${m.late ? ` <span class="late">${m.late} late</span>` : ""}</span>
           </li>`,
         )
@@ -150,6 +160,7 @@ exports.members = (members, q) =>
         <h2>New member</h2>
         <label>Name <input name="name" required></label>
         <label>Email <input name="email" type="email" required></label>
+        <label>Phone, for Mobile Money <input name="phone" type="tel" placeholder="0788 123 456" required></label>
         <button class="button">Add member</button>
       </form>
     </div>`,
@@ -183,6 +194,33 @@ exports.overdue = (rows) =>
     `<section class="intro"><div><h1>Overdue</h1><p class="lede">${rows.length ? `${rows.length} books should be back by now.` : "Nothing is overdue."}</p></div></section>
     ${rows.length ? table(rows, "/overdue") : ""}`,
   );
+
+// Waiting for the member to approve the payment on their phone. The page
+// checks again every two seconds.
+exports.waiting = (p, fee) => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="2">
+  <title>Waiting for payment · Library management system</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="waiting">
+  <main>
+    <div class="pay-card" role="status">
+      <span class="ring" aria-hidden="true"></span>
+      <h1>Approve on the phone</h1>
+      <p class="lede">${esc(p.name)} has a request to pay <strong>${fee} RWF</strong> on ${esc(p.phone)}, for <em>${esc(p.title)}</em>.</p>
+      <p class="hint">The book is lent as soon as the payment goes through.</p>
+      <a class="back" href="/books/${p.book_id}">Cancel</a>
+    </div>
+  </main>
+</body>
+</html>`;
 
 exports.notFound = () =>
   page("Not found", "", `<h1>Not on the shelf</h1><p class="lede">That page doesn't exist. <a href="/">Back to the shelf</a></p>`);

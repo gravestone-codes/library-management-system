@@ -1,6 +1,7 @@
 const express = require("express");
 const { pool } = require("../db");
 const views = require("../views");
+const { FEE } = require("./borrowing");
 
 const router = express.Router();
 
@@ -55,7 +56,7 @@ router.get("/books/:id", async (req, res, next) => {
       [req.params.id],
     );
     const members = await pool.query("SELECT id, name FROM members ORDER BY name");
-    res.send(views.book(rows[0], current.rows[0], members.rows, req.query));
+    res.send(views.book(rows[0], current.rows[0], members.rows, req.query, FEE));
   } catch (err) {
     next(err);
   }

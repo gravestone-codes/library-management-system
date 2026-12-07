@@ -8,7 +8,7 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, "..", "public")));
 app.use(require("./routes/books"));
 app.use(require("./routes/members"));
-app.use(require("./routes/borrowing"));
+app.use(require("./routes/borrowing").router);
 
 app.use((req, res) => res.status(404).send(views.notFound()));
 app.use((err, req, res, next) => {

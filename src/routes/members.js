@@ -21,9 +21,10 @@ router.get("/members", async (req, res, next) => {
 router.post("/members", async (req, res, next) => {
   const name = (req.body.name || "").trim();
   const email = (req.body.email || "").trim().toLowerCase();
-  if (!name || !email.includes("@")) return res.redirect("/members?error=missing");
+  const phone = (req.body.phone || "").trim();
+  if (!name || !email.includes("@") || phone.replace(/\D/g, "").length < 9) return res.redirect("/members?error=missing");
   try {
-    await pool.query("INSERT INTO members (name, email) VALUES ($1, $2)", [name, email]);
+    await pool.query("INSERT INTO members (name, email, phone) VALUES ($1, $2, $3)", [name, email, phone]);
     res.redirect("/members?added=1");
   } catch (err) {
     if (err.code === "23505") return res.redirect("/members?error=taken");
